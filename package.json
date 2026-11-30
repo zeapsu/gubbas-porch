@@ -28,7 +28,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.24.0",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.51.1",
     "@types/node": "^22.20.7",
     "@types/three": "^0.187.0",
