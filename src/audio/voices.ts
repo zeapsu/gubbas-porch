@@ -2,16 +2,13 @@ type Duty = 0.125 | 0.25 | 0.5;
 const waves = new WeakMap<BaseAudioContext, Map<Duty, PeriodicWave>>();
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
-/** Ramp from whatever the gain is now, even mid-ramp, so nothing clicks. */
+/** Ramp from whatever the gain is now, so nothing clicks. */
 export function rampGain(gain: AudioParam, value: number, now: number, seconds: number): void {
-  if (typeof gain.cancelAndHoldAtTime === "function") {
-    gain.cancelAndHoldAtTime(now);
-  } else {
-    // Firefox: read the value first, because cancelling an active ramp reverts it to where the ramp began.
-    const { value: current } = gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(current, now);
-  }
+  // Read the value first: cancelling an active ramp reverts it to where the ramp began. Then anchor it at `now`,
+  // or the new ramp counts from the end of the last one and jumps. cancelAndHoldAtTime adds no anchor once a ramp is over.
+  const { value: current } = gain;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(current, now);
   gain.linearRampToValueAtTime(value, now + seconds);
 }
 

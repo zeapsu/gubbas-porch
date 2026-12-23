@@ -16,7 +16,7 @@ describe("music tracks", () => {
     expect(musicUrl("dusk", 2, "/gubbas-porch/")).toBe("/gubbas-porch/assets/music/dusk-2.mp3");
   });
 
-  /** A gain param that, like Firefox, has no cancelAndHoldAtTime and drops back to the ramp's start on cancel. */
+  /** A gain param that drops back to the ramp's start on cancel, as browsers do. */
   function fakeParam(value: number, rampStart = value) {
     return {
       value,
@@ -26,16 +26,13 @@ describe("music tracks", () => {
     };
   }
 
-  it("ramps from the current value without cancelAndHoldAtTime, and holds when it exists", () => {
-    const firefox = fakeParam(0.5, 0);
-    rampGain(firefox as unknown as AudioParam, 0, 10, 2);
-    expect(firefox.setValueAtTime).toHaveBeenCalledWith(0.5, 10);
-    expect(firefox.linearRampToValueAtTime).toHaveBeenCalledWith(0, 12);
-
-    const chrome = { ...fakeParam(0.5, 0), cancelAndHoldAtTime: vi.fn() };
-    rampGain(chrome as unknown as AudioParam, 0, 10, 2);
-    expect(chrome.cancelAndHoldAtTime).toHaveBeenCalledWith(10);
-    expect(chrome.setValueAtTime).not.toHaveBeenCalled();
+  it("anchors a ramp at the current value, read before the cancel", () => {
+    const param = fakeParam(0.5, 0);
+    rampGain(param as unknown as AudioParam, 0, 10, 2);
+    expect(param.setValueAtTime).toHaveBeenCalledWith(0.5, 10);
+    expect(param.linearRampToValueAtTime).toHaveBeenCalledWith(0, 12);
+    expect(param.setValueAtTime.mock.invocationCallOrder[0])
+      .toBeLessThan(param.linearRampToValueAtTime.mock.invocationCallOrder[0]!);
   });
 
   describe("player", () => {

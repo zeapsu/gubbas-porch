@@ -926,7 +926,7 @@ With `?test=1`, or in a dev build, `window.__rakeMe` exposes `sandHash()`, `stat
 | Presets | Each preset stays in bounds and its replay hash equals the committed golden hash |
 | Breath clock | Phases partition the cycle; amplitude is continuous and in `[0, 1]`; the period equals the sum of the pattern |
 | Gubba pose | Scales stay within 4% of rest; head yaw stays within ±0.55 rad; the same state and time give the same pose |
-| Music | Every tune the player can pick ships; each play picks at random from the current mood; a load that finishes after a mood change or stop never plays; the next tune starts after a 12 s rest and not after a stop; a failed load repeats the last tune, or is silent if there is none; a ramp starts from the current value with or without `cancelAndHoldAtTime` |
+| Music | Every tune the player can pick ships; each play picks at random from the current mood; a load that finishes after a mood change or stop never plays; the next tune starts after a 12 s rest and not after a stop; a failed load repeats the last tune, or is silent if there is none; a ramp is anchored at the current value |
 | Foley mapping | Gain is 0 at `v = 0`, non-decreasing in `v`, and bounded; the filter centre stays within 400–6000 Hz |
 | Palette | Each mood has 32 distinct colours; ink on paper is at least 4.5:1 |
 | Gubba lines | In "Now and then", two unsolicited lines are never less than 90 s apart; "Quiet" emits none; every line is at most 96 characters and wraps to at most 3 lines of 158 pixels |
