@@ -452,7 +452,6 @@ async function boot(): Promise<void> {
   let gubbaHeadYaw = 0;
 
   const audio = new AudioEngine({
-    seed: testMode ? 1 : 77,
     mood: currentMood,
     mix: settings.mix,
     rain: settings.rain,

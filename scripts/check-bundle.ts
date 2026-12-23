@@ -9,6 +9,8 @@ const PKG_PATH = path.join(ROOT, "package.json");
 const MAX_JS_GZIP_BYTES = 300 * 1024;
 const MAX_MODELS_BYTES = 550 * 1024;
 const MAX_TOTAL_FIRST_LOAD_BYTES = 950 * 1024;
+/** Music is fetched one tune at a time after the first gesture, so it is budgeted per track, not in first load. */
+const MAX_MUSIC_TRACK_BYTES = 1024 * 1024;
 
 function walk(dir: string, acc: string[]): void {
   if (!fs.existsSync(dir)) return;
@@ -52,6 +54,10 @@ function main(): void {
       } else if (f.endsWith(".glb")) {
         modelBytes += buf.length;
         totalGzipOrBin += buf.length;
+      } else if (f.endsWith(".mp3")) {
+        if (buf.length > MAX_MUSIC_TRACK_BYTES) {
+          errors.push(`${path.basename(f)} ${(buf.length / 1024).toFixed(1)} KB > budget 1024 KB`);
+        }
       } else {
         totalGzipOrBin += zlib.gzipSync(buf).length;
       }

@@ -27,7 +27,7 @@ Because the mockups may not load libraries, they run a small software renderer w
 | Quiet by default | Gubba speaks at most once every 90 s unless asked. Music has silence built into it. Every sound has a mix slider and one mute key. |
 | Deterministic core | The same pointer path over the sand always produces the same grooves. That makes presets, undo, saves, and tests exact. |
 
-**Anti-goals:** tutorials, pop-ups, achievements, daily rewards, accounts, analytics, network calls after load, text over the sand, camera motion the player did not ask for.
+**Anti-goals:** tutorials, pop-ups, achievements, daily rewards, accounts, analytics, network calls after load (except the current mood's music track, §7.3), text over the sand, camera motion the player did not ask for.
 
 ---
 
@@ -607,7 +607,7 @@ Budget: at most 3 500 triangles and 120 KB.
 - With the guide on (`B`, or the lotus in the HUD):
   - the HUD lotus opens over six steps as amplitude rises;
   - a **breath thread** grows along the inner edge of the bed: the sand shader draws cells within 1.3 of the edge in `sand4`, clockwise from the front-left corner, for `amplitude · 608` of the 608-cell perimeter. It is visible in peripheral vision wherever you are raking, from any camera;
-  - the music's drone swells with amplitude;
+  - the music swells slightly with amplitude (up to 16%);
   - optional one-word cues in the speech scroll ("In." "Hold." "Out.") for the first three cycles only.
 - The guide never counts breaths or sessions.
 
@@ -615,15 +615,13 @@ Budget: at most 3 500 triangles and 120 KB.
 
 ## 7. Audio
 
-All sound is synthesised with the Web Audio API. There are no audio files.
+Foley and ambience are synthesised with the Web Audio API. Music is recorded, two tunes per mood (§7.3).
 
 ### 7.1 Graph
 
 ```
-pulse A ─┐
-pulse B ─┼─ music bus ──┐
-triangle ┤              │
-bell ────┘              ├─ master gain ─ lowpass 9 kHz ─ compressor ─ destination
+mood track ─ fade ─ breath swell ─ music bus ─┐
+                             ├─ master gain ─ lowpass 9 kHz ─ compressor ─ destination
 noise + filters ─ foley bus ─┤
 chime, bamboo, rain ─ ambience bus ─┘
 ```
@@ -631,30 +629,33 @@ chime, bamboo, rain ─ ambience bus ─┘
 - The `AudioContext` is created on the first gesture (the title card's "press anywhere"). Music fades in over 8 s.
 - Mix: master, music, foley, ambience, each 0–7, gain `(step / 7)²`. Defaults 5, 4, 6, 4. `M` mutes. Settings persist.
 - Every gain change is a ramp (`setTargetAtTime` or `linearRampToValueAtTime`), never a step, so nothing clicks. Every oscillator has a scheduled `stop` and is disconnected on `ended`.
-- Background tabs: music keeps playing; the scheduler widens its lookahead from 200 ms to 2 s while `document.hidden`, because browsers throttle timers to 1 s.
+- Background tabs: music keeps playing; the ambience scheduler widens its lookahead from 200 ms to 2 s while `document.hidden`, because browsers throttle timers to 1 s.
 
 ### 7.2 Voices
 
 | Voice | Source | Envelope | Use |
 |---|---|---|---|
-| Pulse A | `PeriodicWave`, 32 harmonics, duty 12.5%, 25%, or 50% (`bₙ = 2/(nπ) · sin(nπd)`) | Attack 5 ms, exponential decay 600–900 ms | Plucked lead, koto-like |
-| Pulse B | Same, at 0.35 gain | Same, delayed 0.75 beat | Echo of the lead, the classic two-pulse trick |
-| Triangle | `OscillatorNode` triangle | Attack 2 s, release 3 s | Drone: root, sometimes with the fifth |
-| Bell | Sine plus a 2.76× partial | Attack 2 ms, decay 3 s | Rare high note at phrase starts |
+| Pulse | `PeriodicWave`, 32 harmonics, duty 12.5%, 25%, or 50% (`bₙ = 2/(nπ) · sin(nπd)`) | Attack 5 ms, exponential decay | Bamboo knock, rake clack, crickets |
+| Bell | Sine plus a 2.76× partial | Attack 2 ms, decay 3 s | Wind chime |
 | Noise | 2 s buffer from a 15-bit LFSR, sample-and-hold ×4 | Driven by foley parameters | Rake, sweep, rain |
 
-### 7.3 Composer
+### 7.3 Music
 
-| Mood | Scale (semitones) | Root | BPM | Lead |
+Two recorded 8-bit tunes per mood, `public/assets/music/<mood>-<tune>.mp3`, each 43–70 s and at most 1 MB.
+
+| Mood | Key | BPM | The answer | Wind-chime scale |
 |---|---|---|---|---|
-| Morning Mist | Yo: 0 2 5 7 9 | D | 56 | Triangle with slow attack and 5 Hz vibrato, flute-like |
-| Warm Cedar Afternoon | Yo: 0 2 5 7 9 | G | 63 | Pulse 25% plucks |
-| Sakura Dusk | Hirajōshi: 0 2 3 7 8 | A | 54 | Pulse 12.5% plucks with echo |
-| Moonlit Koi Pond | In: 0 1 5 7 8 | E | 48 | Low triangle, sparse |
+| Morning Mist | D major | 56 | The theme upside down | Yo on D: 0 2 5 7 9 |
+| Warm Cedar Afternoon | G major | 63 | The theme again, a bar late | Yo on G: 0 2 5 7 9 |
+| Sakura Dusk | A minor | 54 | The theme at half speed | Hirajōshi on A: 0 2 3 7 8 |
+| Moonlit Koi Pond | E Phrygian | 48 | The theme backwards | In on E: 0 1 5 7 8 |
 
-- A bar is 4 beats, a phrase 4 bars, a section 4 phrases. **The fourth phrase of every section is drone only.** Silence is part of the piece.
-- Each phrase is generated from `hash(seed, mood, phraseIndex)`: an eighth-note grid, note probability 0.30 on beats and 0.12 off them, pitch by a random walk on scale degrees within two octaves, the last bar landing on the root or fifth.
-- `composer.events(seed, mood, fromBeat, toBeat)` is a **pure function** that returns sorted events. The scheduler is a thin loop mapping beats to `AudioContext.currentTime`.
+- The sound is soft chiptune: slow, sparse and quiet, with no drums, voices or swelling climaxes. Cleverness goes into the melody. Each tune is a four-bar theme, its answer, then a verse that opens as the theme and ends as the answer, all written in the mood's wind-chime scale so the chime stays in tune.
+- The tunes are original ABC scores, performed by YuE2-3B (8-bit MLX) through [OpenMusic](https://github.com/zeapsu/openmusic). `scripts/music/generate.py` holds the scores, style prompt and seeds.
+- Each play picks one of the mood's tunes at random, so the same tune can come up twice in a row.
+- Only the picked tune is fetched, from the same origin, after the first gesture, when the mood changes, or during the rest between plays. It is the one request allowed after the initial load. If it fails, the last tune plays again; with none loaded, foley and ambience carry on without music.
+- A tune plays, rests for 12 s, and the next one plays. Silence is part of the piece. A mood change fades the old tune out over 2 s and the new one in over 3 s.
+- The YuE2 weights are licensed CC BY-NC 4.0, so the game credits the model and stays non-commercial while it ships these tracks.
 
 ### 7.4 Rake foley
 
@@ -786,9 +787,9 @@ At load, static props are merged into a few geometries so the scene pass stays u
 - Node 22 or later, npm.
 - WebGL2 is required for the two-attachment G-buffer. Without it the page shows one static pixel card ("this garden needs WebGL2") and nothing else.
 - Static output in `dist/`. `base` comes from `BASE_PATH` (default `/gubbas-porch/`), and every asset URL goes through `import.meta.env.BASE_URL`, so the same build works on GitHub Pages and at a domain root.
-- No analytics, no web fonts, no network requests after the initial load.
+- No analytics, no web fonts, no network requests after the initial load except the current mood's music track, from the same origin (§7.3).
 
-**Budgets:** JavaScript ≤ 300 KB gzipped (Three.js is most of it; the figure is checked, not assumed); models ≤ 450 KB; total first load ≤ 900 KB; CPU per frame ≤ 4 ms on a mid-range laptop; ≤ 60 draw calls; no allocation in per-frame paths.
+**Budgets:** JavaScript ≤ 300 KB gzipped (Three.js is most of it; the figure is checked, not assumed); models ≤ 450 KB; total first load ≤ 900 KB; music, loaded one track at a time after the first gesture, ≤ 1 MB per track; CPU per frame ≤ 4 ms on a mid-range laptop; ≤ 60 draw calls; no allocation in per-frame paths.
 
 ### 9.2 Repository layout
 
@@ -806,7 +807,7 @@ scripts/check-bundle.ts         size budgets
 src/sand/                       grid, stamp, flow, deflection, sweep, hash       (pure)
 src/rakes/                      rake table, stroke engine, orbit, wave           (pure)
 src/state/                      types, store, undo, presets, serialisation
-src/audio/                      composer (pure), scheduler, voices, foley, ambience, mix
+src/audio/                      track player, voices, foley, ambience, mix
 src/gubba/                      state machine (pure), lines, breath clock (pure), pose function (pure)
 src/render/pipeline/            render targets, the five passes, GLSL, palette textures
 src/render/scene/               glb loading, placement, sand mesh, held rake, particles
@@ -839,9 +840,6 @@ interface StrokeEngine {
 interface GardenState { v: 1; sand: SandGrid; elements: ElementInstance[] }
 function encode(s: GardenState): string;   function decode(text: string): GardenState;   // never throws
 
-// src/audio
-function events(seed: number, mood: MoodId, fromBeat: number, toBeat: number): NoteEvent[];   // pure
-
 // src/gubba
 function breath(pattern: BreathPattern, elapsedMs: number): { phase: BreathPhase; amplitude: number };  // pure
 function step(g: GubbaState, e: GubbaEvent, nowMs: number): GubbaState;                                  // pure
@@ -871,7 +869,7 @@ interface Pipeline {
 | `render` | `sand`, `rakes`, `state`, `gubba`, and `three` |
 | `ui` | all of the above except `three` |
 
-`three` is imported only under `src/render/` and in `src/main.ts`. `sand`, `rakes`, `gubba`, `audio/composer.ts`, and the camera maths never touch `window`, `document`, time, or `Math.random`. Time and randomness are passed in.
+`three` is imported only under `src/render/` and in `src/main.ts`. `sand`, `rakes`, `gubba`, and the camera maths never touch `window`, `document`, time, or `Math.random`. Time and randomness are passed in.
 
 ### 9.4 Input and accessibility
 
@@ -928,7 +926,7 @@ With `?test=1`, or in a dev build, `window.__rakeMe` exposes `sandHash()`, `stat
 | Presets | Each preset stays in bounds and its replay hash equals the committed golden hash |
 | Breath clock | Phases partition the cycle; amplitude is continuous and in `[0, 1]`; the period equals the sum of the pattern |
 | Gubba pose | Scales stay within 4% of rest; head yaw stays within ±0.55 rad; the same state and time give the same pose |
-| Composer | Pure (same arguments, same events); additive (`events(a, c)` equals `events(a, b)` followed by `events(b, c)`); every pitch is in the mood's scale; at most 5 voices sound at once; every fourth phrase has no lead notes |
+| Music | Every tune the player can pick ships; each play picks at random from the current mood; a load that finishes after a mood change or stop never plays; the next tune starts after a 12 s rest and not after a stop; a failed load repeats the last tune, or is silent if there is none; a ramp is anchored at the current value |
 | Foley mapping | Gain is 0 at `v = 0`, non-decreasing in `v`, and bounded; the filter centre stays within 400–6000 Hz |
 | Palette | Each mood has 32 distinct colours; ink on paper is at least 4.5:1 |
 | Gubba lines | In "Now and then", two unsolicited lines are never less than 90 s apart; "Quiet" emits none; every line is at most 96 characters and wraps to at most 3 lines of 158 pixels |
@@ -946,7 +944,7 @@ With `?test=1`, or in a dev build, `window.__rakeMe` exposes `sandHash()`, `stat
 | Sweep | Holding `0` then advancing 2.4 s gives the level-sand hash |
 | Elements | Placing a stone marks its footprint; a stroke across it leaves those cells unchanged and the head path stays outside the grown footprint |
 | Visual | Screenshots of the resolved frame for: the opening garden in each mood from Cozy, Top-Down in afternoon, Gubba Porch at night, Chunky density, breath thread at amplitude 1. Compared with `maxDiffPixelRatio: 0.002`, because rasterisation can differ by a pixel between GPU drivers |
-| Audio | No `AudioContext` before the first gesture; `running` after; mute sets master gain to 0; a 4-bar `OfflineAudioContext` render has no NaN, peak below 1.0, and RMS in an agreed band |
+| Audio | No `AudioContext` before the first gesture; `running` after; mute sets master gain to 0; every mood track decodes, peaks below 1.0, and has RMS in an agreed band; a mood change loads its track |
 | Export | The download is a PNG whose size is the framebuffer times the chosen scale |
 | Accessibility | Every control has a labelled DOM twin; Gubba's line appears in the live region; with reduced motion emulated, the particle count is 0 and preset changes are instant |
 | Performance (soft) | 300 frames of scripted fast raking average under 8 ms per frame; draw calls are at most 60 |
@@ -971,7 +969,7 @@ A shared contract lands first; after that the lanes do not share files.
 | M1 | Grid, stamp, flow, deflection, rake table, stroke engine, undo, serialisation, presets, with all of 10.2 for those areas | Core (`sand`, `rakes`, `state`) |
 | M1 | Render targets, the five passes, GLSL, palette textures, `toneFor`, export | Pipeline (`render/pipeline`) |
 | M1 | Model loading and placement, sand mesh and shader, held rake, camera rig, particles, overlay | Scene (`render/scene`, `camera`, `overlay`) |
-| M1 | Composer, scheduler, voices, foley, ambience, mix | Audio |
+| M1 | Music player, voices, foley, ambience, mix | Audio |
 | M1 | Input, picking, basket, menu, DOM mirror, Gubba state machine, pose, lines, breath clock | UI and Gubba |
 | M1 | Blender scripts, exports, manifest, verifier, real models replacing placeholders | Assets |
 | M2 | Integration, visual baselines, performance pass, deploy | Shell |

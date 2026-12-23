@@ -5,12 +5,13 @@ For canonical product and architecture truth see [DESIGN.md](../DESIGN.md); for 
 
 ## Stack & Budgets
 
-- **Runtime:** TypeScript (strict), Vite, **Three.js** (WebGL2, sole runtime dependency), procedural Web Audio API (zero external audio files, zero post-load network requests).
+- **Runtime:** TypeScript (strict), Vite, **Three.js** (WebGL2, sole runtime dependency), procedural Web Audio API (foley and ambience are synthesised; the only post-load request is the current mood's same-origin music track).
 - **3D 8-bit Pipeline:** Five-pass WebGL2 pipeline (1024² shadow map → low-res two-attachment G-buffer → 32-colour palette resolve with stepped cel shading, Bayer 4×4 dithering, hard shadows, and 1 px outlines → palette-indexed HUD/overlay → integer-scaled nearest-neighbour present). Every rendered frame satisfies `paletteViolations() === 0`.
 - **Budgets (CI-enforced):**
   - JS bundle ≤ **300 KB** gzipped
   - 30 procedural `.glb` models combined ≤ **550 KB** and ≤ **19,000** triangles
-  - Total first load ≤ **950 KB**
+  - Total first load ≤ **950 KB**, excluding music
+  - Music tracks ≤ **1 MB** each, fetched one at a time after the first gesture
   - ≤ **60** draw calls per frame, zero per-frame allocations in hot loops
 
 ## Local Commands
@@ -44,11 +45,11 @@ Enforced via ESLint `no-restricted-imports`:
 - `src/rakes/` — 10 tool profiles, tractrix stroke resampling, rock deflection & potential flow (imports `sand`)
 - `src/state/` — garden store, 32-step undo/redo, RLE codec, 7 deterministic presets (imports `sand`, `rakes`)
 - `src/gubba/` — breath clock, deadpan reflections/stories, deterministic caretaker state & pose (imports `state` types)
-- `src/audio/` — pure pentatonic/Japanese-scale composer, voice synth, sand foley & ambience (imports `state`/`rakes` types)
+- `src/audio/` — per-mood track player, voice synth, sand foley & ambience (imports `state`/`rakes` types)
 - `src/render/` — WebGL2 8-bit pipeline, hero-framing camera rig, merged 3D scene, bitmap overlay (sole owner of `three` alongside `src/main.ts`)
 - `src/ui/` — keyboard/pointer bindings, viewport rules, accessible DOM mirror (`#sr-controls`, `#sr-live`) (never imports `three`)
 
-Pure modules (`sand`, `rakes`, `gubba`, `audio/composer.ts`, `render/camera/rig.ts`) never read `window`, `document`, wall-clock time, or `Math.random`.
+Pure modules (`sand`, `rakes`, `gubba`, `render/camera/rig.ts`) never read `window`, `document`, wall-clock time, or `Math.random`.
 
 ## Blender 3D Asset Pipeline
 

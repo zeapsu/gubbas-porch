@@ -177,6 +177,46 @@ test.describe("Gubba's Porch — 3D 8-bit Zen Garden E2E", () => {
     }
   });
 
+  test("music: one of the mood's tunes loads after the first gesture, a mood change loads one of the next, and all eight decode at a sane level", async ({
+    page,
+  }) => {
+    const loaded: string[] = [];
+    page.on("response", (response) => {
+      const track = /assets\/music\/(\w+)-[12]\.mp3$/.exec(response.url())?.[1];
+      if (track) loaded.push(`${track} ${response.status()}`);
+    });
+    await page.goto("?test=1");
+    await page.waitForFunction(() => Boolean(window.__rakeMe));
+    await page.evaluate(() => window.__rakeMe!.setMood("morning"));
+    expect(loaded).toEqual([]);
+
+    await page.locator("#title-card").click();
+    await expect.poll(() => loaded).toEqual(["morning 200"]);
+    await page.evaluate(() => window.__rakeMe!.setMood("moonlit"));
+    await expect.poll(() => loaded).toEqual(["morning 200", "moonlit 200"]);
+
+    const tracks = await page.evaluate(async () => {
+      const context = new OfflineAudioContext(1, 1, 48000);
+      return Promise.all(["morning", "afternoon", "dusk", "moonlit"].flatMap((mood) => [`${mood}-1`, `${mood}-2`]).map(async (track) => {
+        const response = await fetch(`assets/music/${track}.mp3`);
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        let peak = 0;
+        let energy = 0;
+        for (const sample of buffer.getChannelData(0)) {
+          peak = Math.max(peak, Math.abs(sample));
+          energy += sample * sample;
+        }
+        return { track, seconds: buffer.duration, peak, rms: Math.sqrt(energy / buffer.length) };
+      }));
+    });
+    for (const { track, seconds, peak, rms } of tracks) {
+      expect(seconds, track).toBeGreaterThan(40);
+      expect(peak, track).toBeLessThan(1);
+      expect(rms, track).toBeGreaterThan(0.02);
+      expect(rms, track).toBeLessThan(0.2);
+    }
+  });
+
   test("real pointer raking, camera freeze during stroke, deck orbit, Wall of Rakes click, stones move/remove, Watch Gubba Rake, audio & accessibility", async ({
     page,
   }) => {
