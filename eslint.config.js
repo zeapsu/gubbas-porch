@@ -206,9 +206,9 @@ export default tseslint.config(
       ],
     },
   },
-  // Pure composer & camera math checks
+  // Pure camera math checks
   {
-    files: ["src/audio/composer.ts", "src/render/camera/**/*.ts"],
+    files: ["src/render/camera/**/*.ts"],
     rules: {
       "no-restricted-globals": [
         "error",

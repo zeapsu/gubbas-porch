@@ -23,7 +23,7 @@ Step onto the wooden porch, pick any rake off the timber wall, and draw slow gro
 
 - **Ten tools on the wall** — from the classic five-tine *Sugi* and wide nine-tine *Ōnami* to the ripple-making *Mikazuki*, twin-prong *Wa* for circling stones, flat *Nagi*, and the *Hōki* broom to sweep the whole bed smooth again.
 - **Stones, moss & lanterns** — open the wicker basket beside Gubba to place, drag, or clear stones, moss cushions, water basins, bonsai, and stone lanterns.
-- **Gentle retro soundscape** — soft chiptune melodies tuned to Japanese pentatonic scales, crunching sand that responds to your stroke speed, wind chimes, and optional rain.
+- **Gentle soundscape** — slow, quiet 8-bit tunes for each time of day, crunching sand that responds to your stroke speed, wind chimes, and optional rain.
 - **Optional breath guide** — tap the lotus in the corner for a slow, quiet breathing rhythm (`4-4-6`, `4-7-8`, or `Box`) that Gubba breathes along with.
 - **Saves right where you left it** — your garden stays in your browser, or export a crisp pixel-art PNG postcard anytime.
 
@@ -90,5 +90,7 @@ Swap Gubba's look anytime in **Settings → Look** — or tap Gubba on the porch
 ---
 
 <div align="center">
+<sub>Music performed by <a href="https://huggingface.co/m-a-p/YuE2-3B">YuE2-3B</a> (m-a-p, CC BY-NC 4.0) via <a href="https://github.com/zeapsu/openmusic">OpenMusic</a>.</sub>
+<br />
 <sub>Built with calm pixels and zero tracking. Curious how the porch is put together? See <a href="docs/DEVELOPMENT.md">Development &amp; Architecture</a> and <a href="DESIGN.md">DESIGN.md</a>.</sub>
 </div>

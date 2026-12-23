@@ -1,6 +1,18 @@
 import type { MoodId } from "../state/types.ts";
-import { midiToHz, MOODS } from "./composer.ts";
 import { noiseBuffer, playBell, playPulse, playSine, playWoodTick, stopSource } from "./voices.ts";
+
+const YO = [0, 2, 5, 7, 9] as const;
+/** Each mood's root and scale, for the wind chime. Each recorded track's key contains its mood's scale. */
+const MOODS = {
+  morning: { scale: YO, root: 62 },
+  afternoon: { scale: YO, root: 55 },
+  dusk: { scale: [0, 2, 3, 7, 8], root: 57 },
+  moonlit: { scale: [0, 1, 5, 7, 8], root: 52 },
+} as const;
+
+function midiToHz(midi: number): number {
+  return 440 * 2 ** ((midi - 69) / 12);
+}
 
 export class Ambience {
   private readonly rainSource: AudioBufferSourceNode;

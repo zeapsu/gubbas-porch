@@ -1,9 +1,19 @@
-import type { MoodId, NoteEvent } from "../state/types.ts";
-import { events, isDrone, midiToHz, MOODS } from "./composer.ts";
-
 type Duty = 0.125 | 0.25 | 0.5;
 const waves = new WeakMap<BaseAudioContext, Map<Duty, PeriodicWave>>();
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** Ramp from whatever the gain is now, even mid-ramp, so nothing clicks. */
+export function rampGain(gain: AudioParam, value: number, now: number, seconds: number): void {
+  if (typeof gain.cancelAndHoldAtTime === "function") {
+    gain.cancelAndHoldAtTime(now);
+  } else {
+    // Firefox: read the value first, because cancelling an active ramp reverts it to where the ramp began.
+    const { value: current } = gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(current, now);
+  }
+  gain.linearRampToValueAtTime(value, now + seconds);
+}
 
 export function pulseWave(context: BaseAudioContext, duty: Duty): PeriodicWave {
   let cache = waves.get(context);
@@ -75,14 +85,6 @@ export function playPulse(
   stopSource(osc, at + duration, gain);
 }
 
-export function playTriangleDrone(output: AudioNode, at: number, hz: number, duration: number, velocity: number): void {
-  const osc = new OscillatorNode(output.context, { type: "triangle", frequency: hz });
-  const gain = envelope(output, at, duration, velocity, 2, 3);
-  osc.connect(gain);
-  osc.start(at);
-  stopSource(osc, at + duration, gain);
-}
-
 export function playSine(
   output: AudioNode, at: number, hz: number, duration: number, velocity: number, endHz = hz,
 ): void {
@@ -143,40 +145,4 @@ export function playLiftWhisper(output: AudioNode, at: number): void {
 export function playSweepWhoosh(output: AudioNode, at: number, duration = 2.4): void {
   playNoise(output, at, duration, 3100, 0.14, duration * 0.45, true);
   playWoodTick(output, at + duration);
-}
-
-export function playNote(output: AudioNode, drone: AudioNode, mood: MoodId, note: NoteEvent, at: number): void {
-  const { bpm, duty } = MOODS[mood];
-  const duration = note.durationBeats * 60 / bpm;
-  const hz = midiToHz(note.midi);
-  if (isDrone(note)) {
-    playTriangleDrone(drone, at, hz, duration, note.velocity);
-  } else if (note.voice === "bell") {
-    playBell(output, at, hz, note.velocity, duration);
-  } else if (note.voice === "triangle") {
-    const osc = new OscillatorNode(output.context, { type: "triangle", frequency: hz });
-    if (mood === "morning") {
-      const frequencies = Float32Array.from({ length: 48 }, (_, i) =>
-        hz * (1 + 0.003 * Math.sin(2 * Math.PI * 5 * (i / 47) * duration)));
-      osc.frequency.setValueCurveAtTime(frequencies, at, duration);
-    }
-    const gain = envelope(output, at, duration, note.velocity, 0.15, 0.32);
-    osc.connect(gain);
-    osc.start(at);
-    stopSource(osc, at + duration, gain);
-  } else {
-    playPulse(output, at, hz, duration, note.velocity * (note.voice === "pulseB" ? 0.35 : 1), duty);
-  }
-}
-
-export function renderOfflinePreview(seed: number, mood: MoodId, bars: number, sampleRate = 44100): Promise<AudioBuffer> {
-  const endBeat = bars * 4;
-  const secondsPerBeat = 60 / MOODS[mood].bpm;
-  const context = new OfflineAudioContext(1, Math.ceil(endBeat * secondsPerBeat * sampleRate), sampleRate);
-  const lowpass = new BiquadFilterNode(context, { type: "lowpass", frequency: 9000 });
-  lowpass.connect(new DynamicsCompressorNode(context)).connect(context.destination);
-  for (const note of events(seed, mood, 0, endBeat)) {
-    playNote(lowpass, lowpass, mood, note, note.beat * secondsPerBeat);
-  }
-  return context.startRendering();
 }

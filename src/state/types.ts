@@ -230,14 +230,6 @@ export interface GubbaState {
   rngState: number;
 }
 
-export interface NoteEvent {
-  beat: number;
-  durationBeats: number;
-  midi: number;
-  voice: "pulseA" | "pulseB" | "triangle" | "bell";
-  velocity: number;
-}
-
 export const DEFAULT_SETTINGS: SettingsState = {
   v: 1,
   rake: "sugi",

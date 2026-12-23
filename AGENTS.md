@@ -5,14 +5,14 @@ Read [DESIGN.md](./DESIGN.md) for product/architecture truth and [REVIEW.md](./R
 
 ## 1. Project Snapshot
 
-- **What this is**: *Gubba's Porch* — a serene, zero-stress **3D 8-bit Zen garden** for the browser with real 3D sand raking, a 3D Wall of Rakes, a silly/funky 3D caretaker named Gubba, and procedural retro Web Audio.
+- **What this is**: *Gubba's Porch* — a serene, zero-stress **3D 8-bit Zen garden** for the browser with real 3D sand raking, a 3D Wall of Rakes, a silly/funky 3D caretaker named Gubba, procedural Web Audio foley, and recorded music for each mood.
 - **Stack**: TypeScript (strict), Vite, **Three.js** (WebGL2, sole runtime dependency), Web Audio API, Vitest + fast-check, Playwright, ESLint.
 - **Assets**: Procedural low-poly 3D `.glb` models authored via Python `bpy` scripts in `scripts/blender/` using the Blender MCP (Blender 5.3.0), committed under `public/assets/models/`, governed by `assets/models.spec.json` and `public/assets/manifest.json`.
 - **Hosting**: Static bundle deployed to GitHub Pages (`BASE_PATH=/gubbas-porch/`); must also build cleanly for `BASE_PATH=/`.
 
 ## 2. Core Non-Negotiables
 
-1. **Pure relaxation**: Never add timers, scores, fail states, unlock gates, pop-ups, tutorials, analytics, or external network requests after initial load.
+1. **Pure relaxation**: Never add timers, scores, fail states, unlock gates, pop-ups, tutorials, analytics, or external network requests after initial load (the current mood's same-origin music loads on demand, DESIGN.md §7.3).
 2. **True 3D 8-bit**: Every rendered frame pixel must belong to the active mood's 32-colour palette (`paletteViolations() === 0`), integer-scaled with `NearestFilter`, no MSAA, no alpha blending/bloom.
 3. **Strict module boundaries** (enforced by ESLint `no-restricted-imports`):
    - `src/sand/` imports nothing.
@@ -23,14 +23,14 @@ Read [DESIGN.md](./DESIGN.md) for product/architecture truth and [REVIEW.md](./R
    - `src/render/` imports `sand`, `rakes`, `state`, `gubba`, and `three`.
    - `src/ui/` imports all above **except** `three`.
    - `three` is imported ONLY inside `src/render/**` and `src/main.ts`.
-   - Pure modules (`sand`, `rakes`, `gubba`, `audio/composer.ts`, camera math) never read `window`, `document`, wall-clock time, or `Math.random`.
+   - Pure modules (`sand`, `rakes`, `gubba`, camera math) never read `window`, `document`, wall-clock time, or `Math.random`.
 4. **Blender MCP hygiene**:
    - Scripts in `scripts/blender/` must create and use ONLY scene `RM_Build` and datablocks prefixed `RM_`.
    - Never call `read_factory_settings` in live Blender; never touch user scenes.
    - Look up shader nodes by `type` (never localized `name`) and inspect exporter enums dynamically.
    - Every rake's 3D tines are generated from the exact same profile array as its sand stamp.
    - Inspect new/changed models visually with Blender `look` and verify budgets with `npm run verify:assets`.
-5. **Budgets**: JS ≤ 300 KB gzipped, all 30 `.glb` models combined ≤ 550 KB and ≤ 19,000 triangles (only one Gubba variant active in scene at a time), ≤ 60 draw calls, zero per-frame allocations in hot loops.
+5. **Budgets**: JS ≤ 300 KB gzipped, all 30 `.glb` models combined ≤ 550 KB and ≤ 19,000 triangles (only one Gubba variant active in scene at a time), music ≤ 1 MB per track, ≤ 60 draw calls, zero per-frame allocations in hot loops.
 
 ## 3. Verification & Review Gate Workflow
 
