@@ -41,8 +41,10 @@ import {
   moodFromHour,
   nextGubbaVariant,
   nextMoodSetting,
+  putAwayRake,
   setGubbaVariant,
   setMoodSetting,
+  setRake,
   toggleDensity,
   toggleFlow,
   toggleBreath,
@@ -403,6 +405,14 @@ describe("Gubba state machine", () => {
       expect(g.heardStories.tetsu).toBe(STORY_LENGTH);
       expect(hasStorySeal(g, "sugi")).toBe(false);
     }
+  });
+
+  it("answers a tap with a reflection when no rake is held", () => {
+    const g0 = fresh("quiet");
+    const g1 = stepGubba(g0, { type: "gubba_tapped", activeRake: null }, 5000);
+    expect(g1.speech?.forced).toBe(true);
+    expect(g1.speech?.text.length).toBeGreaterThan(0);
+    expect(g1.heardStories).toEqual({});
   });
 
   it("keeps stories per rake and carries earlier progress in", () => {
@@ -829,6 +839,15 @@ describe("settings actions", () => {
     expect(toggleMoodAuto(manual, 13).moodSetting).toBe("auto");
   });
 
+  it("puts the rake away and selects rakes without mutating", () => {
+    const away = putAwayRake(DEFAULT_SETTINGS);
+    expect(away.rake).toBeNull();
+    expect(putAwayRake(away)).toBe(away);
+    expect(DEFAULT_SETTINGS.rake).toBe("sugi");
+    expect(setRake(away, "tetsu").rake).toBe("tetsu");
+    expect(setRake(DEFAULT_SETTINGS, null).rake).toBeNull();
+  });
+
   it("toggles density, flow, rain, breath, mute", () => {
     expect(toggleDensity(DEFAULT_SETTINGS).density).toBe("chunky");
     expect(toggleDensity(toggleDensity(DEFAULT_SETTINGS)).density).toBe("crisp");
@@ -874,7 +893,7 @@ describe("keyboard mapping", () => {
     const table: Array<[string, UiCommand["type"]]> = [
       ["p", "basket"], ["z", "undo"], ["y", "redo"], ["b", "toggle_breath"], ["m", "toggle_mute"],
       ["t", "next_mood"], ["c", "next_camera"], ["x", "toggle_density"], ["g", "next_talk_mode"],
-      ["e", "export"], ["Escape", "menu"], ["Enter", "virtual_toggle"],
+      ["e", "export"], ["Escape", "escape"], ["Enter", "virtual_toggle"],
     ];
     for (const [key, type] of table) {
       expect(down(key)?.type, key).toBe(type);
@@ -1000,7 +1019,7 @@ describe("DOM mirror", () => {
     const ids = buttons.map((b) => b.getAttribute("data-control"));
     for (const want of [
       ...RAKE_IDS.filter((r) => r !== "hoki").map((r) => `rake-${r}`),
-      "sweep", "basket", "hud-undo", "hud-redo", "hud-breath", "hud-mood", "hud-sound", "hud-menu",
+      "rake-none", "sweep", "basket", "hud-undo", "hud-redo", "hud-breath", "hud-mood", "hud-sound", "hud-menu",
       "gubba-variant", "mood-auto", "camera", "density", "breath-pattern", "rain", "flow", "talk-mode", "export",
       "preset-still_sand", "preset-checker_field",
     ]) {
@@ -1025,14 +1044,31 @@ describe("DOM mirror", () => {
     m.sync({ settings: DEFAULT_SETTINGS, mood: "afternoon" });
     expect(find("rake-sugi").getAttribute("aria-pressed")).toBe("true");
     expect(find("rake-wa").getAttribute("aria-pressed")).toBe("false");
+    expect(find("rake-none").getAttribute("aria-pressed")).toBe("false");
+    expect(find("rake-none").getAttribute("aria-label")).toBe("Put away the rake");
     expect(find("gubba-variant").getAttribute("aria-label")).toContain("Moss Yabba");
     expect(find("mood-auto").getAttribute("aria-label")).toContain("follows the clock");
     const next = toggleRain(setGubbaVariant(setMoodSetting(DEFAULT_SETTINGS, "dusk"), "lantern"));
     m.sync({ settings: { ...next, rake: "wa" }, mood: "dusk" });
     expect(find("rake-wa").getAttribute("aria-pressed")).toBe("true");
+    expect(find("rake-none").getAttribute("aria-pressed")).toBe("false");
     expect(find("gubba-variant").getAttribute("aria-label")).toContain("Lantern Yabba");
     expect(find("mood-auto").getAttribute("aria-label")).toContain("manual");
     expect(find("rain").getAttribute("aria-pressed")).toBe("true");
+    m.sync({ settings: putAwayRake(next), mood: "dusk" });
+    expect(find("rake-wa").getAttribute("aria-pressed")).toBe("false");
+    expect(find("rake-sugi").getAttribute("aria-pressed")).toBe("false");
+    expect(find("rake-none").getAttribute("aria-pressed")).toBe("true");
+    expect(find("rake-none").getAttribute("aria-label")).toBe("No rake selected, rake is put away");
+  });
+
+  it("dispatches put_away_rake from the rake-none button", () => {
+    const { doc, body } = fakeDoc();
+    const seen: UiCommand[] = [];
+    const m = createDomMirror(doc, (c) => seen.push(c));
+    m.sync({ settings: DEFAULT_SETTINGS, mood: "afternoon" });
+    body.all().find((e) => e.getAttribute("data-control") === "rake-none")!.click();
+    expect(seen).toEqual([{ type: "put_away_rake" }]);
   });
 
   it("has a Gubba mode button under Presets that says and shows whether it is on", () => {

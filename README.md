@@ -81,11 +81,12 @@ Swap Gubba's look anytime in **Settings → Look** — or tap Gubba on the porch
 | --- | --- | --- |
 | **Rake sand** | Drag across the sand bed | — |
 | **Switch rake** | Click / tap a rake on the wall (hold on touch to read its description) | `1` – `9` |
+| **Put away rake** | Click / tap the held rake's empty pegs on the wall, or **Settings → Garden → Put away** (while put away, dragging on the sand orbits instead of raking) | `Esc` or press active `1` – `9` again |
 | **Sweep bed smooth** | Hold the *Hōki* broom on the wall | Hold `0` |
-| **Place / move / remove stones** | Click / tap the stone basket; tap or drag on sand to place; drag stones to move (off bed to remove) | `B` |
-| **Orbit & zoom** | Drag on the deck or sky; scroll / two-finger pinch & drag | `C` cycles Cozy 3/4, Top-Down & Gubba Porch |
+| **Place / move / remove stones** | Click / tap the stone basket; tap or drag on sand to place; drag stones to move (off bed to remove) | `P` |
+| **Orbit & zoom** | Drag on the deck or sky (or sand with no rake held); scroll / two-finger pinch & drag | `C` cycles Cozy 3/4, Top-Down & Gubba Porch |
 | **Undo / Redo** | Bottom-left arrow icons | `Z` / `Y` |
-| **Settings, Mood, Breath, Sound** | Bottom-left scroll, lantern, lotus, and bell icons | `Esc` · `M` (mute) · `Space` (breath) |
+| **Settings, Mood, Breath, Sound** | Bottom-left scroll, lantern, lotus, and bell icons | `Esc` (when hands empty) · `M` (mute) · `B` (breath) |
 
 ---
 

@@ -33,8 +33,12 @@ export function cycle<T>(list: readonly T[], current: T, dir: 1 | -1 = 1): T {
   return list[next] as T;
 }
 
-export function setRake(s: SettingsState, rake: RakeId): SettingsState {
+export function setRake(s: SettingsState, rake: RakeId | null): SettingsState {
   return s.rake === rake ? s : { ...s, rake };
+}
+
+export function putAwayRake(s: SettingsState): SettingsState {
+  return setRake(s, null);
 }
 
 // -- Gubba variant ----------------------------------------------------------

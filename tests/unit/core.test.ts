@@ -516,6 +516,8 @@ describe("garden state", () => {
       heardStories: { mikazuki: 2, sugi: 3 },
     } as const;
     expect(decodeSettings(encodeSettings(settings))).toEqual(settings);
+    const noRake = { ...DEFAULT_SETTINGS, rake: null };
+    expect(decodeSettings(encodeSettings(noRake))).toEqual(noRake);
     expect(decodeSettings('{"v":1,"rake":"missing","flow":"off","mix":{"master":9,"muted":true}}')).toEqual({
       ...DEFAULT_SETTINGS, mix: { ...DEFAULT_SETTINGS.mix, muted: true },
     });

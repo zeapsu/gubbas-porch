@@ -84,6 +84,13 @@ function buildControls(): ControlDef[] {
   });
   defs.push(
     {
+      id: "rake-none",
+      group: "Rakes",
+      command: { type: "put_away_rake" },
+      label: (v) => (v.settings.rake === null ? "No rake selected, rake is put away" : "Put away the rake"),
+      pressed: (v) => v.settings.rake === null,
+    },
+    {
       id: "sweep",
       group: "Rakes",
       command: { type: "sweep_once" },

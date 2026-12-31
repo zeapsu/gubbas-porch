@@ -281,15 +281,17 @@ function companionLine(g: GubbaState): string {
   return reflection(g);
 }
 
-function onTap(g: GubbaState, rake: RakeId, nowMs: number): void {
+function onTap(g: GubbaState, rake: RakeId | null, nowMs: number): void {
   markInput(g, nowMs);
-  const heard = g.heardStories[rake] ?? 0;
-  if (heard < STORY_LENGTH) {
-    g.heardStories[rake] = heard + 1;
-    speak(g, storyLine(rake, heard), nowMs, true);
-  } else {
-    speak(g, reflection(g), nowMs, true);
+  if (rake !== null) {
+    const heard = g.heardStories[rake] ?? 0;
+    if (heard < STORY_LENGTH) {
+      g.heardStories[rake] = heard + 1;
+      speak(g, storyLine(rake, heard), nowMs, true);
+      return;
+    }
   }
+  speak(g, reflection(g), nowMs, true);
 }
 
 /**

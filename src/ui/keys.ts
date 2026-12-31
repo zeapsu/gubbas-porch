@@ -9,6 +9,8 @@ import type { MixChannel } from "./settingsActions.ts";
 
 export type UiCommand =
   | { type: "select_rake"; rake: RakeId }
+  /** Put the held rake back on its pegs so no rake is selected. */
+  | { type: "put_away_rake" }
   /** Key `0`: held to sweep. */
   | { type: "sweep"; held: boolean }
   /** A button press: run one whole sweep. */
@@ -35,6 +37,8 @@ export type UiCommand =
   | { type: "apply_preset"; preset: PresetId }
   | { type: "export" }
   | { type: "menu" }
+  /** Key `Escape`: closes an open panel, cancels stone placement, puts the rake away, or opens the menu. */
+  | { type: "escape" }
   /** Arrow keys: move the virtual rake. Shift moves faster. */
   | { type: "virtual_move"; dx: -1 | 0 | 1; dy: -1 | 0 | 1; fast: boolean }
   /** Enter: set the virtual rake down or lift it. */
@@ -132,7 +136,7 @@ export function mapKeyDown(k: KeyInfo): UiCommand | null {
     case "w":
       return mod ? null : { type: "orbit", dir: 1 };
     case "Escape":
-      return { type: "menu" };
+      return { type: "escape" };
     case "Enter":
       return { type: "virtual_toggle" };
     default:

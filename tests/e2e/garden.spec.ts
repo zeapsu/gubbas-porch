@@ -454,4 +454,191 @@ test.describe("Gubba's Porch — 3D 8-bit Zen Garden E2E", () => {
 
     expect(await page.evaluate(() => window.__rakeMe!.paletteViolations())).toBe(0);
   });
+
+  test("put away rake: empty pegs, Escape, digit toggle, Settings button & DOM mirror prevent raking while hands are free", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.goto("?test=1");
+    await page.waitForFunction(() => Boolean(window.__rakeMe));
+    await page.locator("#title-card").click();
+    await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      api.loadPreset("still_sand");
+      api.setCamera("cozy");
+      api.advance(5000);
+    });
+
+    // Starts with Sugi held (so only 9 rakes hang on the wall).
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("sugi");
+    expect(await page.evaluate(() => Boolean(window.__rakeMe!.pickBounds()["rake:sugi"]))).toBe(false);
+
+    // 1. Clicking Sugi's empty pegs on the Wall of Rakes puts Sugi away.
+    const sugiPegClient = await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      const p = api.project(-98.8, 42, -65.4)!;
+      const { fbW, fbH } = api.fbSize();
+      const rect = document.getElementById("garden-canvas")!.getBoundingClientRect();
+      return { cx: rect.left + (p.x / fbW) * rect.width, cy: rect.top + (p.y / fbH) * rect.height };
+    });
+    await page.mouse.move(sugiPegClient.cx, sugiPegClient.cy);
+    await page.evaluate(() => window.__rakeMe!.advance(16));
+    expect(await page.evaluate(() => window.__rakeMe!.state().speech)).toBe("Put Sugi away");
+
+    await page.mouse.click(sugiPegClient.cx, sugiPegClient.cy);
+    await page.evaluate(() => window.__rakeMe!.advance(600));
+    const afterPegClick = await page.evaluate(() => ({
+      rake: window.__rakeMe!.state().settings.rake,
+      speech: window.__rakeMe!.state().speech,
+      sugiOnWall: Boolean(window.__rakeMe!.pickBounds()["rake:sugi"]),
+      violations: window.__rakeMe!.paletteViolations(),
+      live: (document.getElementById("sr-live")?.textContent ?? "").trim(),
+      nonePressed: document.querySelector('#sr-controls button[data-control="rake-none"]')?.getAttribute("aria-pressed"),
+      sugiPressed: document.querySelector('#sr-controls button[data-control="rake-sugi"]')?.getAttribute("aria-pressed"),
+    }));
+    expect(afterPegClick.rake).toBeNull();
+    expect(afterPegClick.speech).toBe("Sugi put away");
+    expect(afterPegClick.sugiOnWall).toBe(true);
+    expect(afterPegClick.violations).toBe(0);
+    expect(afterPegClick.live).toContain("No rake selected");
+    expect(afterPegClick.nonePressed).toBe("true");
+    expect(afterPegClick.sugiPressed).toBe("false");
+
+    // 2. While rake is put away, clicking and dragging on the sand MUST NOT rake (nor keyboard Enter/Arrows).
+    const box = (await page.locator("#garden-canvas").boundingBox())!;
+    const hashBefore = await page.evaluate(() => window.__rakeMe!.sandHash());
+    const undoBefore = await page.evaluate(() => window.__rakeMe!.state().undoCount);
+
+    await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.56);
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.56);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.58, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.press("Enter");
+    expect((await page.locator("#sr-live").textContent())?.trim()).toBe("No rake selected.");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.__rakeMe!.advance(200));
+
+    expect(await page.evaluate(() => window.__rakeMe!.sandHash())).toBe(hashBefore);
+    expect(await page.evaluate(() => window.__rakeMe!.state().undoCount)).toBe(undoBefore);
+
+    // Tapping Gubba with no rake held still speaks cleanly.
+    const gubbaPt = await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      const b = api.pickBounds().gubba!;
+      const { fbW, fbH } = api.fbSize();
+      const rect = document.getElementById("garden-canvas")!.getBoundingClientRect();
+      for (let y = b.minY; y <= b.maxY; y += 2) {
+        for (let x = b.minX; x <= b.maxX; x += 2) {
+          if (api.pick(x, y).kind === "gubba") {
+            return { cx: rect.left + (x / fbW) * rect.width, cy: rect.top + (y / fbH) * rect.height };
+          }
+        }
+      }
+      return null;
+    });
+    expect(gubbaPt).not.toBeNull();
+    await page.mouse.click(gubbaPt!.cx, gubbaPt!.cy);
+    await page.evaluate(() => window.__rakeMe!.advance(16));
+    expect(((await page.evaluate(() => window.__rakeMe!.state().speech)) ?? "").length).toBeGreaterThan(0);
+
+    // 3. Put-away state persists across reload.
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__rakeMe));
+    await page.locator("#title-card").click();
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBeNull();
+
+    // 4. Re-selecting a rake works and resumes raking; pressing the same digit toggles it back off.
+    await page.keyboard.press("6");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("tetsu");
+    await page.evaluate(() => window.__rakeMe!.setCamera("cozy"));
+    const hashBeforeRake = await page.evaluate(() => window.__rakeMe!.sandHash());
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.56);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.56, { steps: 6 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.__rakeMe!.sandHash())).not.toBe(hashBeforeRake);
+
+    // Toggle off via pressing 6 again.
+    await page.keyboard.press("6");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBeNull();
+
+    // 5. Escape closes an open panel first, then puts the held rake away, then opens Settings when hands are free.
+    await page.keyboard.press("1");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("sugi");
+    await page.evaluate(() => window.__rakeMe!.openPanel("settings", "garden"));
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => ({ panel: window.__rakeMe!.state().panel, rake: window.__rakeMe!.state().settings.rake }))).toEqual({
+      panel: "none",
+      rake: "sugi",
+    });
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => ({ panel: window.__rakeMe!.state().panel, rake: window.__rakeMe!.state().settings.rake }))).toEqual({
+      panel: "none",
+      rake: null,
+    });
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => window.__rakeMe!.state().panel)).toBe("settings");
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => window.__rakeMe!.state().panel)).toBe("none");
+
+    // 6. Settings -> Garden "Put away" chip puts the rake away cleanly.
+    await page.keyboard.press("1");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("sugi");
+    await page.evaluate(() => window.__rakeMe!.openPanel("settings", "garden"));
+    const afterSettingsBtn = await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      const hit = api.overlayHits().find((h) => h.action.type === "put_away");
+      if (!hit) return null;
+      api.clickOverlay(hit.x + hit.w / 2, hit.y + hit.h / 2);
+      return { rake: api.state().settings.rake, violations: api.paletteViolations() };
+    });
+    expect(afterSettingsBtn).toEqual({ rake: null, violations: 0 });
+
+    // 7. DOM mirror button also puts the rake away (keyboard activation on the visually hidden control).
+    await page.keyboard.press("2");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("onami");
+    await page.locator('#sr-controls button[data-control="rake-none"]').focus();
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBeNull();
+
+    // 8. Pressing Escape mid-stroke commits the partial stroke as one undo entry and puts the rake away.
+    await page.keyboard.press("1");
+    await page.evaluate(() => window.__rakeMe!.setCamera("cozy"));
+    const undoBeforeMidEsc = await page.evaluate(() => window.__rakeMe!.state().undoCount);
+    const hashBeforeMidEsc = await page.evaluate(() => window.__rakeMe!.sandHash());
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.56);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.56, { steps: 4 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.evaluate(() => window.__rakeMe!.advance(50));
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBeNull();
+    expect(await page.evaluate(() => window.__rakeMe!.sandHash())).not.toBe(hashBeforeMidEsc);
+    expect(await page.evaluate(() => window.__rakeMe!.state().undoCount)).toBe(undoBeforeMidEsc + 1);
+
+    // 9. Putting the rake away while Gubba mode is running leaves Gubba mode active.
+    await page.keyboard.press("1");
+    await page.evaluate(() => {
+      window.__rakeMe!.setGubbaMode(true);
+      window.__rakeMe!.advance(1000);
+      window.__rakeMe!.openPanel("settings", "garden");
+    });
+    const duringGubba = await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      const hit = api.overlayHits().find((h) => h.action.type === "put_away");
+      if (hit) api.clickOverlay(hit.x + hit.w / 2, hit.y + hit.h / 2);
+      return { rake: api.state().settings.rake, mode: api.auto().mode, working: api.auto().working };
+    });
+    expect(duringGubba).toEqual({ rake: null, mode: true, working: true });
+    await page.evaluate(() => window.__rakeMe!.setGubbaMode(false));
+
+    expect(errors).toEqual([]);
+  });
 });

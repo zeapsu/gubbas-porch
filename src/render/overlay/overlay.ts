@@ -47,6 +47,7 @@ export type OverlayAction =
   | { type: "watch"; on: boolean }
   | { type: "gubba_mode"; on: boolean }
   | { type: "export" }
+  | { type: "put_away" }
   | { type: "place"; kind: ElementKind }
   /** A click on panel paper that hits no control: swallowed so it never rakes or orbits. */
   | { type: "none" };
@@ -244,6 +245,7 @@ const HUD_ACTIONS: Readonly<Record<HudId, OverlayAction>> = {
 const NONE: OverlayAction = { type: "none" };
 const CLOSE: OverlayAction = { type: "close" };
 const EXPORT: OverlayAction = { type: "export" };
+const PUT_AWAY: OverlayAction = { type: "put_away" };
 
 const PAD = 5;
 const LABEL_W = 34;
@@ -254,6 +256,8 @@ const GUBBA_MODE_LABEL = "Gubba mode";
 const GUBBA_MODE_LABEL_W = Math.max(LABEL_W, measureText(GUBBA_MODE_LABEL) + 4);
 /** Width of the eight pips of a mix row. */
 const MIX_PIPS_W = 8 * 7;
+/** Width of the "Put away" chip on the Garden tab. */
+const PUT_AWAY_W = measureText("Put away") + 5;
 /** Content narrower than this puts a row's chips under its label instead of beside it. */
 const STACK_BELOW = LABEL_W + 28;
 
@@ -279,6 +283,7 @@ function panelHeightFor(contentRows: number, titled: boolean): number {
 /** Rows a Settings tab needs (its tab strip included) when the panel's content is `cw` pixels wide. */
 function settingsRows(tab: SettingsTab, cw: number): number {
   const stacked = cw < STACK_BELOW;
+  const rakeStacked = stacked || cw < LABEL_W + PUT_AWAY_W;
   const mixStacked = cw < LABEL_W + MIX_PIPS_W;
   const chipMaxW = stacked ? cw : cw - LABEL_W;
   const extra = stacked ? 1 : 0;
@@ -287,7 +292,7 @@ function settingsRows(tab: SettingsTab, cw: number): number {
     tab === "look"
       ? extra * 4 + wrapCount(VARIANTS, chipMaxW) + wrapCount(MOODS, chipMaxW) + wrapCount(CAMERA_ROW, chipMaxW) + wrapCount(DENSITIES, chipMaxW)
       : tab === "garden"
-        ? 3 * (stacked ? 2 : 1) + extra * 2 + wrapCount(PATTERNS, chipMaxW) + wrapCount(TALK, chipMaxW)
+        ? 3 * (stacked ? 2 : 1) + (rakeStacked ? 2 : 1) + extra * 2 + wrapCount(PATTERNS, chipMaxW) + wrapCount(TALK, chipMaxW)
         : tab === "sound"
           ? MIX.length * (mixStacked ? 2 : 1) + 1 + extra
           : extra * 4 +
@@ -632,6 +637,7 @@ export class Overlay {
     const s = st.settings;
     const cwGuess = this.place.w - PAD * 2 - 4;
     const stacked = cwGuess < STACK_BELOW;
+    const rakeStacked = stacked || cwGuess < LABEL_W + PUT_AWAY_W;
     const mixStacked = cwGuess < LABEL_W + MIX_PIPS_W;
     const p = this.panel(null, settingsRows(st.tab, cwGuess));
     const L = this.layer;
@@ -660,6 +666,12 @@ export class Overlay {
         if (y + ROW_H <= bottom + 2) y = this.chipRow(x, y, cw, "Pixels", DENSITIES, s.density, actDensity);
         break;
       case "garden":
+        if (y + ROW_H * (rakeStacked ? 2 : 1) <= bottom + 2) {
+          drawText(L, x, y + 1, "Rake", S.ink);
+          if (rakeStacked) y += ROW_H;
+          this.chip(rakeStacked ? x : x + LABEL_W, y, s.rake === null ? "None" : "Put away", s.rake === null, PUT_AWAY);
+          y += ROW_H;
+        }
         if (y + ROW_H <= bottom + 2) y = this.chipRow(x, y, cw, "Flow", ON_OFF, s.flow, actFlow);
         if (y + ROW_H <= bottom + 2) y = this.chipRow(x, y, cw, "Rain", ON_OFF, s.rain, actRain);
         if (y + ROW_H <= bottom + 2) y = this.chipRow(x, y, cw, "Breath", ON_OFF, s.breathEnabled, actBreath);

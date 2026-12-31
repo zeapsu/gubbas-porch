@@ -1398,6 +1398,63 @@ test.describe("Gubba's Porch — mobile & touch controls", () => {
     expect(await page.locator(`#${HAPTIC_SWITCH_ID}`).count()).toBe(0);
     expect(errors).toEqual([]);
   });
+
+  test("Put away rake on touch: tapping empty pegs puts rake away, touching/dragging sand does not rake, tapping hanging rake picks it up", async ({
+    page,
+  }) => {
+    const cdp = await enterGarden(page);
+    await clearVibes(page);
+
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("sugi");
+
+    // 0. A cancelled touch on Sugi's empty pegs drops the gesture and does NOT put Sugi away.
+    const sugiPeg = await page.evaluate(() => {
+      const api = window.__rakeMe!;
+      const p = api.project(-98.8, 42, -65.4)!;
+      const { fbW, fbH } = api.fbSize();
+      const rect = document.getElementById("garden-canvas")!.getBoundingClientRect();
+      return { x: rect.left + (p.x / fbW) * rect.width, y: rect.top + (p.y / fbH) * rect.height };
+    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...sugiPeg, id: 699 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await page.evaluate(() => window.__rakeMe!.advance(200));
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("sugi");
+    expect(await vibesOf(page)).toEqual([]);
+
+    // 1. Tap Sugi's empty pegs on the Wall of Rakes to put Sugi away.
+    await touchTap(cdp, sugiPeg.x, sugiPeg.y, 700);
+    await page.evaluate(() => window.__rakeMe!.advance(600));
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBeNull();
+    expect(await vibesOf(page)).toEqual([HAPTIC_PATTERNS.select]);
+
+    // 2. Touching and dragging across the sand MUST NOT rake while the rake is put away.
+    const hashBefore = await sandHash(page);
+    const undoBefore = await page.evaluate(() => window.__rakeMe!.state().undoCount);
+    const pts = lerp(await sandClient(page, 40, 56), await sandClient(page, 140, 56), 6);
+    await touchSlide(cdp, 701, pts);
+    await flushMoves(page);
+    await touchLift(cdp);
+    await page.evaluate(() => window.__rakeMe!.advance(200));
+    expect(await sandHash(page)).toBe(hashBefore);
+    expect(await page.evaluate(() => window.__rakeMe!.state().undoCount)).toBe(undoBefore);
+
+    // 3. Tapping a hanging rake picks it back up and resumes touch raking.
+    await page.evaluate(() => {
+      window.__rakeMe!.setCamera("cozy");
+      window.__rakeMe!.advance(0);
+    });
+    const tetsu = await pickCenterClient(page, "rake:tetsu");
+    await touchTap(cdp, tetsu.x, tetsu.y, 702);
+    await page.evaluate(() => window.__rakeMe!.advance(500));
+    expect(await page.evaluate(() => window.__rakeMe!.state().settings.rake)).toBe("tetsu");
+
+    const pts2 = lerp(await sandClient(page, 40, 56), await sandClient(page, 140, 56), 6);
+    await touchSlide(cdp, 703, pts2);
+    await flushMoves(page);
+    await touchLift(cdp);
+    await page.evaluate(() => window.__rakeMe!.advance(100));
+    expect(await sandHash(page)).not.toBe(hashBefore);
+  });
 });
 
 type SwitchWindow = { __switch: { clicks: number; leaks: string[] } };

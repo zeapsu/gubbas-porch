@@ -88,8 +88,8 @@ export interface GardenFrame {
   /** Re-upload the whole grid (load, preset, undo of a sweep). */
   sandReset: boolean;
   elements: readonly ElementInstance[];
-  /** The rake in the hand. `hoki` is an action, so it never leaves the rack. */
-  heldRake: RakeId;
+  /** The rake in the hand, or null when put away. `hoki` is an action, so it never leaves the rack. */
+  heldRake: RakeId | null;
   hoverRake: RakeId | null;
   /** Head point in grid coordinates; the held rake stays where it was last seen when null. */
   rakeHead: Vec2 | null;
@@ -388,7 +388,7 @@ export class GardenScene {
       this.headGrid.x = f.rakeHead.x;
       this.headGrid.y = f.rakeHead.y;
     }
-    const held = f.heldRake === "hoki" ? null : f.heldRake;
+    const held = f.heldRake === null || f.heldRake === "hoki" ? null : f.heldRake;
     const gubba = f.auto ? f.auto.rake : null;
     if (held !== this.heldRake || gubba !== this.gubbaRake) {
       for (const a of this.rakes) {

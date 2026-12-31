@@ -32,6 +32,7 @@ import {
   stepCamera,
   stepCameraInto,
   viewportRigInto,
+  wallPointFromRay,
 } from "../../src/render/camera/rig.ts";
 import { MOOD_ORDER, contrastRatio, getPaletteHex, relativeLuminance } from "../../src/render/palettes.ts";
 import { RESOLVE_FRAGMENT, SAND_FRAGMENT } from "../../src/render/pipeline/shaders.ts";
@@ -343,6 +344,18 @@ describe("camera rig", () => {
     az: fc.double({ min: -0.7, max: 0.7, noNaN: true }),
     el: fc.double({ min: 0.25, max: 1.555, noNaN: true }),
     dist: fc.double({ min: 100, max: 600, noNaN: true }),
+  });
+
+  it("intersects the wall plane at hanging rake slots", () => {
+    const rig = presetRig("cozy");
+    const p = projectPoint(rig, { x: RACK_SLOTS.sugi.x, y: HANG_Y, z: HANG_Z }, 364, 205);
+    expect(p).not.toBeNull();
+    const wp = wallPointFromRay(rig, p!.x, p!.y, 364, 205, HANG_Z);
+    expect(wp).not.toBeNull();
+    expect(wp!.x).toBeCloseTo(RACK_SLOTS.sugi.x, 3);
+    expect(wp!.y).toBeCloseTo(HANG_Y, 3);
+    // A ray pointing behind the camera misses the plane
+    expect(wallPointFromRay(rig, 182, 102, 364, 205, 500)).toBeNull();
   });
 
   it("places the camera at target + dist · (sin az cos el, sin el, cos az cos el)", () => {
@@ -736,7 +749,17 @@ describe("overlay", () => {
     expect(all.some((a) => a.type === "watch" && a.on)).toBe(true);
     for (const on of [true, false]) expect(all.some((a) => a.type === "gubba_mode" && a.on === on), `Gubba mode ${on}`).toBe(true);
     expect(all.some((a) => a.type === "export")).toBe(true);
+    expect(all.some((a) => a.type === "put_away")).toBe(true);
     expect(all.some((a) => a.type === "close")).toBe(true);
+    // When no rake is held, Garden tab still renders the put_away chip cleanly within palette
+    const noRakeActions = actions(o, {
+      ...base,
+      settings: { ...base.settings, rake: null },
+      panel: "settings",
+      tab: "garden",
+    });
+    expect(noRakeActions.some((a) => a.type === "put_away")).toBe(true);
+    expect(o.pixels.filter((v) => v >= 32 && v !== 255).length).toBe(0);
   });
 
   const TABS = ["look", "garden", "sound", "presets"] as const;
@@ -767,7 +790,7 @@ describe("overlay", () => {
   /** The number of controls each Settings tab must offer. */
   const TAB_CONTROLS: Readonly<Record<(typeof TABS)[number], number>> = {
     look: 3 + 5 + 3 + 2, // Gubba, mood, camera, pixels
-    garden: 2 + 2 + 2 + 3 + 3, // flow, rain, breath, pattern, talk
+    garden: 1 + 2 + 2 + 2 + 3 + 3, // rake put-away, flow, rain, breath, pattern, talk
     sound: 4 * 8 + 2, // four channels of eight pips, mute
     presets: 7 + 2 + 2 + 1, // gardens, watch, Gubba mode, export
   };
@@ -793,7 +816,9 @@ describe("overlay", () => {
         expectTidy(hits, w, h, `${label} ${tab}`);
         expect(hits.filter((x) => x.action.type === "tab"), `${label} ${tab}`).toHaveLength(4);
         expect(hits.filter((x) => x.action.type === "close"), `${label} ${tab}`).toHaveLength(1);
-        const controls = hits.filter((x) => ["settings", "preset", "watch", "gubba_mode", "export"].includes(x.action.type));
+        const controls = hits.filter((x) =>
+          ["settings", "preset", "watch", "gubba_mode", "export", "put_away"].includes(x.action.type),
+        );
         expect(controls, `${label} ${tab}`).toHaveLength(TAB_CONTROLS[tab]);
         expect(o.pixels.filter((v) => v >= 32 && v !== 255).length, `${label} ${tab}`).toBe(0);
       }
@@ -847,7 +872,9 @@ describe("overlay", () => {
     };
     for (const tab of TABS) {
       const hits = o.draw({ ...base, panel: "settings", tab });
-      const controls = hits.filter((x) => ["settings", "preset", "watch", "gubba_mode", "export"].includes(x.action.type)).length;
+      const controls = hits.filter((x) =>
+        ["settings", "preset", "watch", "gubba_mode", "export", "put_away"].includes(x.action.type),
+      ).length;
       if (!inside(hits) || controls !== TAB_CONTROLS[tab] || hits.filter((x) => x.action.type === "tab").length !== 4) return false;
     }
     const basket = o.draw({ ...base, panel: "basket" });

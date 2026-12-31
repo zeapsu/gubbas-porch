@@ -132,9 +132,10 @@ export function decodeSettings(text: string): SettingsState {
       const count = data.heardStories?.[id];
       if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0) heardStories[id] = count;
     }
+    const defaultRake = defaults.rake ?? "sugi";
     return {
       v: 1,
-      rake: choose(data.rake, RAKES.map(rake => rake.id), defaults.rake),
+      rake: data.rake === null ? null : choose(data.rake, RAKES.map(rake => rake.id), defaultRake),
       moodSetting: choose(data.moodSetting, ["auto", "morning", "afternoon", "dusk", "moonlit"], defaults.moodSetting),
       gubbaVariant: choose(data.gubbaVariant, ["moss", "kasa", "lantern"], defaults.gubbaVariant),
       cameraPreset: choose(data.cameraPreset, ["cozy", "topdown", "porch"], defaults.cameraPreset),
