@@ -95,6 +95,7 @@ import {
   nextMoodSetting,
   nextTalkMode,
   pullTouchBrush,
+  putAwayRake,
   resetTouchBrush,
   setGubbaVariant,
   setMoodSetting,
@@ -333,6 +334,19 @@ const HOVER_TAGS: Record<RakeId, string> = {
   hoki: `${RAKE_BY_ID.hoki.name} · hold to sweep`,
 };
 
+const PUT_AWAY_TAGS: Record<RakeId, string> = {
+  sugi: `Put ${RAKE_BY_ID.sugi.name} away`,
+  onami: `Put ${RAKE_BY_ID.onami.name} away`,
+  kinu: `Put ${RAKE_BY_ID.kinu.name} away`,
+  hisui: `Put ${RAKE_BY_ID.hisui.name} away`,
+  mikazuki: `Put ${RAKE_BY_ID.mikazuki.name} away`,
+  tetsu: `Put ${RAKE_BY_ID.tetsu.name} away`,
+  wa: `Put ${RAKE_BY_ID.wa.name} away`,
+  take: `Put ${RAKE_BY_ID.take.name} away`,
+  nagi: `Put ${RAKE_BY_ID.nagi.name} away`,
+  hoki: `Put ${RAKE_BY_ID.hoki.name} away`,
+};
+
 // Shown while a stone picked from the basket by touch waits to be placed: a finger has no ghost to follow
 const PLACE_HINTS = Object.fromEntries(
   Object.entries(ELEMENT_FOOTPRINTS).map(([kind, fp]) => [kind, `${fp.label} · touch the sand to place`]),
@@ -509,6 +523,7 @@ async function boot(): Promise<void> {
 
   // Raking / hover / interaction state
   let hoverRake: RakeId | null = null;
+  let hoverPutAway = false;
   const rakeHeadBuf: Vec2 = { x: 96, y: 84 };
   let hasRakeHead = true;
   // True once the player has brought their rake over the sand (pointer hover, arrow keys). While Gubba is at
@@ -525,7 +540,14 @@ async function boot(): Promise<void> {
   let foleyStationarySilenced = true;
   // Orbit drags apply each move's own delta, so reversing at an orbit limit responds at once instead of first
   // unwinding the overshoot. `engaged` stays false while a touch is still inside the tap slop.
-  let orbitDrag: { pointerId: number; lastX: number; lastY: number; engaged: boolean; twoFinger?: boolean } | null = null;
+  let orbitDrag: {
+    pointerId: number;
+    lastX: number;
+    lastY: number;
+    engaged: boolean;
+    twoFinger?: boolean;
+    putAwayTap?: boolean;
+  } | null = null;
   let pinchDist: number | null = null;
   // Touch stroke bookkeeping: the string brush that steadies the finger, and what decides whether a stroke was
   // really the first finger of a pinch (see `endStrokeForSecondFinger`).
@@ -557,6 +579,7 @@ async function boot(): Promise<void> {
   } | null = null;
   let hokiTouchHold: { pointerId: number; startX: number; startY: number } | null = null;
   let touchPreviewTag: { id: RakeId; untilMs: number } | null = null;
+  let putAwayNotice: { text: string; untilMs: number } | null = null;
   let touchPlacingPointerId: number | null = null;
   let placingByTouch = false;
   let lastPointerTouch = false;
@@ -803,6 +826,7 @@ async function boot(): Promise<void> {
     foleyStationarySilenced = true;
     activePointerId = null;
     hoverRake = null;
+    hoverPutAway = false;
     hasPointerFb = false;
     orbitDrag = null;
     pinchDist = null;
@@ -811,6 +835,7 @@ async function boot(): Promise<void> {
     hokiTouchHold = null;
     touchRakeHold = null;
     touchPreviewTag = null;
+    putAwayNotice = null;
     touchPlacingPointerId = null;
     movingElement = null;
     placingKind = null;
@@ -1061,15 +1086,50 @@ async function boot(): Promise<void> {
     scheduleSave();
   }
 
+  /** True when framebuffer point (fbX, fbY) hits the empty pegs of the rake currently in the player's hand. */
+  function isOnHeldRackSlot(fbX: number, fbY: number): boolean {
+    const held = settings.rake;
+    if (held === null || held === "hoki" || runner.mode || runner.before !== null) return false;
+    const wp = renderer.rackPoint(fbX, fbY);
+    if (!wp) return false;
+    const slot = RACK_SLOTS[held];
+    return Math.abs(wp.x - slot.x) <= slot.w * 0.5 && wp.y >= 8 && wp.y <= 58;
+  }
+
+  function putAwayRakeTool(source: HapticSource = "other"): void {
+    if (raking) finishStroke();
+    placingKind = null;
+    touchPlacingPointerId = null;
+    movingElement = null;
+    touchPreviewTag = null;
+    hoverPutAway = false;
+    playerRakeOut = false;
+    if (settings.rake === null) return;
+    const prevName = RAKE_BY_ID[settings.rake].name;
+    syncSettings(putAwayRake(settings));
+    if (canvasEl.style.cursor === "none") canvasEl.style.cursor = "grab";
+    haptics.trigger("select", source);
+    audio.playRakeClack();
+    putAwayNotice = { text: `${prevName} put away`, untilMs: clockMs + TOUCH_PREVIEW_LINGER_MS };
+    mirror.say(`${prevName} put away. No rake selected.`);
+  }
+
   function selectRakeTool(id: RakeId, source: HapticSource = "other"): void {
     if (id === "hoki") {
       startSweep(source);
+      return;
+    }
+    // Selecting the rake already in hand puts it back on its pegs (unless cancelling placement or yielding Gubba).
+    if (settings.rake === id && placingKind === null && !runner.mode && runner.before === null) {
+      putAwayRakeTool(source);
       return;
     }
     placingKind = null;
     touchPlacingPointerId = null;
     movingElement = null;
     touchPreviewTag = null;
+    putAwayNotice = null;
+    hoverPutAway = false;
     if (settings.rake !== id) {
       syncSettings(setRake(settings, id));
     }
@@ -1142,8 +1202,12 @@ async function boot(): Promise<void> {
       case "export":
         void triggerExport();
         return;
+      case "put_away":
+        putAwayRakeTool(source);
+        return;
       case "place":
         yieldToPlayer();
+        putAwayNotice = null;
         placingKind = action.kind;
         placingByTouch = lastPointerTouch;
         if (placingByTouch) mirror.say(PLACE_HINTS[action.kind]);
@@ -1200,6 +1264,9 @@ async function boot(): Promise<void> {
       case "select_rake":
         if (!raking) selectRakeTool(cmd.rake);
         return;
+      case "put_away_rake":
+        putAwayRakeTool();
+        return;
       case "sweep":
         if (cmd.held) {
           if (hokiHoldStartMs === null) hokiHoldStartMs = clockMs;
@@ -1217,6 +1284,7 @@ async function boot(): Promise<void> {
         return;
       case "place_element":
         yieldToPlayer();
+        putAwayNotice = null;
         placingKind = cmd.kind;
         placingByTouch = false;
         movingElement = null;
@@ -1286,6 +1354,21 @@ async function boot(): Promise<void> {
         }
         panel = panel === "none" ? "settings" : "none";
         return;
+      case "escape":
+        if (panel !== "none") {
+          panel = "none";
+          return;
+        }
+        if (placingKind !== null) {
+          placingKind = null;
+          return;
+        }
+        if (settings.rake !== null) {
+          putAwayRakeTool();
+          return;
+        }
+        panel = "settings";
+        return;
       case "orbit": {
         if (raking) return;
         orbitTo({ ...orbitRig, az: orbitRig.az + cmd.dir * 0.14 });
@@ -1315,7 +1398,11 @@ async function boot(): Promise<void> {
           placingKind = null;
           return;
         }
-        // Ignore Enter if a pointer drag stroke is currently active
+        // Ignore Enter if no rake is held or a pointer drag stroke is currently active
+        if (settings.rake === null) {
+          mirror.say("No rake selected.");
+          return;
+        }
         if (raking && !virtualDown) return;
         if (!virtualDown) {
           yieldToPlayer();
@@ -1341,7 +1428,7 @@ async function boot(): Promise<void> {
           placingPos.y = Math.max(0, Math.min(111, Math.round(placingPos.y + cmd.dy * step)));
           return;
         }
-        if (raking && !virtualDown) return;
+        if (settings.rake === null || (raking && !virtualDown)) return;
         virtualPtBuf.x = Math.max(0, Math.min(191, rakeHeadBuf.x + cmd.dx * step));
         virtualPtBuf.y = Math.max(0, Math.min(111, rakeHeadBuf.y + cmd.dy * step));
         hasRakeHead = true;
@@ -1695,9 +1782,19 @@ async function boot(): Promise<void> {
       return;
     }
 
-    // 3. Pick 3D object via G-buffer part-id. A touch that lands on nothing, off the sand, takes the nearest
-    //    object within a thumb's reach instead of orbiting; on the sand a touch always rakes.
+    // 3. Pick 3D object via G-buffer part-id. Clicking the empty pegs of the held rake puts it away. A touch
+    //    that lands on nothing, off the sand, takes the nearest object within a thumb's reach instead of orbiting;
+    //    on the sand a touch always rakes (when a rake is held).
     let picked = renderer.pick(fb.x, fb.y);
+    if (picked.kind === "none" && isOnHeldRackSlot(fb.x, fb.y)) {
+      if (touch) {
+        orbitDrag = { pointerId: ev.pointerId, lastX: ev.clientX, lastY: ev.clientY, engaged: false, putAwayTap: true };
+        capturePointer(ev.pointerId);
+      } else {
+        putAwayRakeTool("other");
+      }
+      return;
+    }
     if (touch && picked.kind === "none" && !isInsideBed(sp)) picked = touchPick(fb.x, fb.y);
     if (picked.kind === "rake" && picked.id) {
       const rid = picked.id as RakeId;
@@ -1733,6 +1830,7 @@ async function boot(): Promise<void> {
     }
     touchPreviewTag = null;
     if (picked.kind === "gubba") {
+      putAwayNotice = null;
       haptics.trigger("tap", source);
       stepGubbaInPlace(gubba, { type: "gubba_tapped", activeRake: settings.rake }, clockMs);
       const updated = withHeardStories(settings, gubba.heardStories);
@@ -1767,11 +1865,13 @@ async function boot(): Promise<void> {
       }
     }
 
-    // 5. Pressing on the sand bed starts a rake stroke. A thumb aiming at the edge of the bed often lands on
-    //    its frame, so a touch there starts the stroke too; points outside the grid are kept and clipped.
-    //    For touch, defer yielding Gubba and starting the stroke engine until the finger clears TOUCH_SLOP_PX,
-    //    so accidental taps and two-finger pinches over the sand never interrupt Gubba mode or Watch playback.
-    if (isInsideBed(sp) || (touch && isNearBed(sp, TOUCH_BED_MARGIN_CELLS))) {
+    // 5. Pressing on the sand bed starts a rake stroke when a rake is held. When the rake is put away, clicks
+    //    and drags on the sand never rake and fall through to camera orbit. A thumb aiming at the edge of the bed
+    //    often lands on its frame, so a touch there starts the stroke too; points outside the grid are kept and
+    //    clipped. For touch, defer yielding Gubba and starting the stroke engine until the finger clears
+    //    TOUCH_SLOP_PX, so accidental taps and two-finger pinches over the sand never interrupt Gubba mode or
+    //    Watch playback.
+    if (settings.rake !== null && (isInsideBed(sp) || (touch && isNearBed(sp, TOUCH_BED_MARGIN_CELLS)))) {
       if (virtualDown) finishStroke();
       activePointerId = ev.pointerId;
       activePointerType = touch ? "touch" : ev.pointerType === "pen" ? "pen" : "mouse";
@@ -1949,6 +2049,10 @@ async function boot(): Promise<void> {
         }
       }
       if (strokePts.length > 0) {
+        if (settings.rake === null) {
+          finishStroke();
+          return;
+        }
         if (!strokeEngineBegun) {
           yieldToPlayer();
           strokeEngineBegun = true;
@@ -2015,10 +2119,13 @@ async function boot(): Promise<void> {
     if (panel === "none" && renderer.overlayHit(fb.x, fb.y) === null) {
       const picked = renderer.pick(fb.x, fb.y);
       hoverRake = picked.kind === "rake" && picked.id ? (picked.id as RakeId) : null;
+      hoverPutAway = picked.kind === "none" && isOnHeldRackSlot(fb.x, fb.y);
       const sp = renderer.sandPoint(fb.x, fb.y);
       if (
+        settings.rake !== null &&
         isInsideBed(sp) &&
         hoverRake === null &&
+        !hoverPutAway &&
         picked.kind !== "gubba" &&
         picked.kind !== "basket" &&
         picked.kind !== "element"
@@ -2042,6 +2149,7 @@ async function boot(): Promise<void> {
         playerRakeOut = false;
         canvas.style.cursor =
           hoverRake !== null ||
+          hoverPutAway ||
           picked.kind === "gubba" ||
           picked.kind === "basket" ||
           picked.kind === "element"
@@ -2050,12 +2158,16 @@ async function boot(): Promise<void> {
       }
     } else {
       hoverRake = null;
+      hoverPutAway = false;
       playerRakeOut = false;
       canvas.style.cursor = "pointer";
     }
   });
   canvas.addEventListener("pointerleave", (ev) => {
-    if (ev.pointerType !== "touch") playerRakeOut = false;
+    if (ev.pointerType !== "touch") {
+      playerRakeOut = false;
+      hoverPutAway = false;
+    }
   });
 
   function onPointerUp(ev: PointerEvent): void {
@@ -2171,7 +2283,9 @@ async function boot(): Promise<void> {
       finishStroke();
     }
     if (orbitDrag && ev.pointerId === orbitDrag.pointerId) {
+      const putAwayTap = orbitDrag.putAwayTap === true && !orbitDrag.engaged;
       orbitDrag = null;
+      if (putAwayTap) putAwayRakeTool("touch");
     }
   }
   function onPointerCancel(ev: PointerEvent): void {
@@ -2332,6 +2446,9 @@ async function boot(): Promise<void> {
     if (touchPreviewTag !== null && touchRakeHold === null && hokiHoldStartMs === null && clockMs >= touchPreviewTag.untilMs) {
       touchPreviewTag = null;
     }
+    if (putAwayNotice !== null && clockMs >= putAwayNotice.untilMs) {
+      putAwayNotice = null;
+    }
 
     // Decay stationary rake foley smoothly to silence when hand rests
     if (raking && !foleyStationarySilenced && clockMs - lastFoleyMoveMs > STATIONARY_FOLEY_TIMEOUT_MS) {
@@ -2380,10 +2497,10 @@ async function boot(): Promise<void> {
     audio.setBreathAmplitude(breathBuf.amplitude);
 
     // Gubba tick & pose (zero-allocation in-place)
-    gubbaTickEvent.pointerOnWall = hoverRake !== null;
+    gubbaTickEvent.pointerOnWall = hoverRake !== null || hoverPutAway;
     gubbaTickEvent.raking = raking && strokeEngineBegun;
     gubbaTickEvent.working = auto.working;
-    gubbaTickEvent.rakeGridPos = hasRakeHead ? rakeHeadBuf : null;
+    gubbaTickEvent.rakeGridPos = settings.rake !== null && hasRakeHead ? rakeHeadBuf : null;
     gubbaTickEvent.rain = settings.rain;
     gubbaTickEvent.breathPhase = breathBuf.phase;
     stepGubbaInPlace(gubba, gubbaTickEvent, clockMs);
@@ -2417,16 +2534,20 @@ async function boot(): Promise<void> {
       }
     }
 
-    // Build speech text (active touch rake preview takes priority, then Gubba speech, then mouse hover tag)
+    // Build speech text (active touch rake preview takes priority, then put-away notice, then Gubba speech, then mouse hover tag)
     let speechText: string | null =
       placingKind !== null && placingByTouch
         ? PLACE_HINTS[placingKind]
         : touchPreviewTag !== null
           ? HOVER_TAGS[touchPreviewTag.id]
-          : (gubba.speech?.text ?? null);
+          : putAwayNotice !== null
+            ? putAwayNotice.text
+            : (gubba.speech?.text ?? null);
     // A rake lifted by a thumb that is still deciding between tap and hold keeps its name tag for the hold
     if (speechText === null && hoverRake !== null && touchRakeHold === null) {
       speechText = HOVER_TAGS[hoverRake];
+    } else if (speechText === null && hoverPutAway && settings.rake !== null) {
+      speechText = PUT_AWAY_TAGS[settings.rake];
     }
     lastSpeechText = speechText;
 
@@ -2441,14 +2562,14 @@ async function boot(): Promise<void> {
     frame.sandDirty = sandDirty ? dirtyRect : null;
     frame.sandReset = sandReset;
     frame.elements = store.garden.elements;
-    // While Gubba is at work the player's rake hangs on the wall until they reach for the sand, so he never
-    // walks through it. "hoki" here means an empty hand: the broom is an action and never leaves the rack.
+    // While no rake is selected, or while Gubba is at work until the player reaches for the sand, every rake
+    // hangs on the wall.
     frame.heldRake =
-      (runner.mode || runner.before !== null) && !playerRakeOut && !(raking && strokeEngineBegun)
-        ? "hoki"
+      settings.rake === null || ((runner.mode || runner.before !== null) && !playerRakeOut && !(raking && strokeEngineBegun))
+        ? null
         : settings.rake;
     frame.hoverRake = hoverRake;
-    frame.rakeHead = hasRakeHead ? rakeHeadBuf : null;
+    frame.rakeHead = settings.rake !== null && hasRakeHead ? rakeHeadBuf : null;
     frame.rakeHeading = rakeHeading;
     frame.raking = raking && strokeEngineBegun;
     frame.gubbaPose = gubbaPoseBuf;
@@ -2580,8 +2701,10 @@ async function boot(): Promise<void> {
       },
       stroke: (points, rakeId) => {
         if (points.length === 0) return sandHash(store.garden.sand);
+        const toolId = rakeId ?? settings.rake;
+        if (toolId === null) return sandHash(store.garden.sand);
         yieldToPlayer();
-        const tool = RAKE_BY_ID[rakeId ?? settings.rake];
+        const tool = RAKE_BY_ID[toolId];
         const first = points[0]!;
         const second = points[1];
         const heading = second ? Math.atan2(second.y - first.y, second.x - first.x) : 0;

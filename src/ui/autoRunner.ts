@@ -64,7 +64,7 @@ export interface AutoRunner {
   readonly lastSealDiffCells: number;
   readonly cyclesCompleted: number;
   /** Turns Gubba mode on or off. Turning it off sends him home, as a player edit does. */
-  setMode(on: boolean, playerRake: RakeId, reducedMotion: boolean): void;
+  setMode(on: boolean, playerRake: RakeId | null, reducedMotion: boolean): void;
   /**
    * Asks for one preset: the next garden in Gubba mode, otherwise a single run that ends seated. Returns false
    * when the garden already is that preset and there is nothing to do.
@@ -74,7 +74,7 @@ export interface AutoRunner {
    * The player is editing: closes the run as one undo entry, turns Gubba mode off and sends him home. A rake
    * he holds that the player has selected goes straight to their hand. Returns true if a run was open.
    */
-  yield(playerRake: RakeId): boolean;
+  yield(playerRake: RakeId | null): boolean;
   tick(dtMs: number, variant: GubbaVariant, reducedMotion: boolean): void;
 }
 
@@ -217,7 +217,7 @@ export function createAutoRunner(store: GardenStore, world: AutoWorld, sink: Aut
     autoBegin(state, ops, stepped, mode);
   }
 
-  function stop(playerRake: RakeId, remark: boolean): void {
+  function stop(playerRake: RakeId | null, remark: boolean): void {
     closeStroke();
     if (run?.dirty) store.commitSnapshot(run.before);
     run = null;

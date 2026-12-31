@@ -118,7 +118,7 @@ export interface AudioMix {
 
 export interface SettingsState {
   v: 1;
-  rake: RakeId;
+  rake: RakeId | null;
   moodSetting: MoodSetting;
   gubbaVariant: GubbaVariant;
   cameraPreset: CameraPresetId;
@@ -193,7 +193,7 @@ export type GubbaEvent =
     }
   | { type: "rake_selected"; rakeId: RakeId }
   | { type: "mood_changed"; mood: MoodId }
-  | { type: "gubba_tapped"; activeRake: RakeId }
+  | { type: "gubba_tapped"; activeRake: RakeId | null }
   | { type: "sweep" }
   | { type: "stone_placed" }
   | { type: "rain_toggled"; on: boolean }

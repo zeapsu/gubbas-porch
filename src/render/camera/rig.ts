@@ -176,6 +176,26 @@ export function sandPointFromRay(
   return { x: c.x + d.x * t + BED_HALF_W, y: c.z + d.z * t + BED_HALF_D };
 }
 
+/**
+ * Intersects the pointer ray with the vertical plane `z = planeZ` and returns world `{ x, y }` coordinates,
+ * or null when the ray is parallel to or travels away from that plane.
+ */
+export function wallPointFromRay(
+  rig: Readonly<CameraRig>,
+  fbX: number,
+  fbY: number,
+  fbW: number,
+  fbH: number,
+  planeZ: number,
+): Vec2 | null {
+  const c = cameraPosition(rig);
+  const d = screenRay(rig, fbX, fbY, fbW, fbH);
+  if (Math.abs(d.z) < 1e-5) return null;
+  const t = (planeZ - c.z) / d.z;
+  if (t <= 0) return null;
+  return { x: c.x + d.x * t, y: c.y + d.y * t };
+}
+
 function approach(cur: number, goal: number, k: number): number {
   const next = cur + (goal - cur) * k;
   // snap once we are well under a framebuffer pixel away, so the rig settles exactly on the goal

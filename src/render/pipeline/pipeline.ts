@@ -31,7 +31,7 @@ import {
 } from "three";
 import type { IUniform } from "three";
 import type { CameraRig, GubbaVariant, MoodId, PickResult, PixelDensity, Vec2 } from "../../state/types.ts";
-import { CAMERA_FAR, CAMERA_NEAR, FOV_DEG, cameraPositionInto, sandPointFromRay, worldUnitsPerPixel } from "../camera/rig.ts";
+import { CAMERA_FAR, CAMERA_NEAR, FOV_DEG, cameraPositionInto, sandPointFromRay, wallPointFromRay, worldUnitsPerPixel } from "../camera/rig.ts";
 import { MOOD_LIGHTS, RAMPS, getPaletteRgba, interpolatePaletteRgba } from "../palettes.ts";
 import type { GardenFrame, GardenScene } from "../scene/gardenScene.ts";
 import {
@@ -513,6 +513,11 @@ export class RenderPipeline {
   /** The pointer ray against the sand plane y = 3, in float grid coordinates; null if it misses the plane. */
   sandPoint(fbX: number, fbY: number): Vec2 | null {
     return sandPointFromRay(this.lastRig, fbX, fbY, this.fbW, this.fbH);
+  }
+
+  /** The pointer ray against the vertical plane `z = planeZ`, in world (x, y); null if it misses. */
+  wallPoint(fbX: number, fbY: number, planeZ: number): Vec2 | null {
+    return wallPointFromRay(this.lastRig, fbX, fbY, this.fbW, this.fbH, planeZ);
   }
 
   /**

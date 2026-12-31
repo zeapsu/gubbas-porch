@@ -11,7 +11,7 @@ import { Overlay } from "./overlay/overlay.ts";
 import type { OverlayAction, OverlayHit, OverlayState } from "./overlay/overlay.ts";
 import { RenderPipeline } from "./pipeline/pipeline.ts";
 import type { FramebufferSize } from "./pipeline/pipeline.ts";
-import { loadModels } from "./scene/assets.ts";
+import { HANG_Z, loadModels } from "./scene/assets.ts";
 import { GardenScene } from "./scene/gardenScene.ts";
 import type { GardenFrame } from "./scene/gardenScene.ts";
 
@@ -121,6 +121,11 @@ export class RakeRenderer {
 
   sandPoint(fbX: number, fbY: number): Vec2 | null {
     return this.pipeline.sandPoint(fbX, fbY);
+  }
+
+  /** The pointer ray against the hanging-rake plane `z = HANG_Z`, in world (x, y); null if it misses. */
+  rackPoint(fbX: number, fbY: number): Vec2 | null {
+    return this.pipeline.wallPoint(fbX, fbY, HANG_Z);
   }
 
   /** Framebuffer bounding boxes of the pickable things in the last frame (see `RenderPipeline.pickBounds`). */

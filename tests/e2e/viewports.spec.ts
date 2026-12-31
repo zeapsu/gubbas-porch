@@ -57,7 +57,7 @@ const VARIANTS = ["moss", "kasa", "lantern"] as const;
 const RAKES = ["sugi", "onami", "kinu", "hisui", "mikazuki", "tetsu", "wa", "take", "nagi", "hoki"] as const;
 const TABS = ["look", "garden", "sound", "presets"] as const;
 /** Controls each Settings tab offers (Gubba + mood + camera + pixels, and so on). */
-const TAB_CONTROLS: Readonly<Record<(typeof TABS)[number], number>> = { look: 13, garden: 12, sound: 34, presets: 12 };
+const TAB_CONTROLS: Readonly<Record<(typeof TABS)[number], number>> = { look: 13, garden: 13, sound: 34, presets: 12 };
 /** Pixels the bed's corners must keep from the frame edge (the framing margin is 6 for the frame around them). */
 const BED_MARGIN = 6;
 
@@ -255,7 +255,9 @@ async function expectOverlayTidy(page: Page, label: string): Promise<void> {
       api.openPanel("settings", tab);
       const hits = check(`settings/${tab}`);
       counts[`tabs:${tab}`] = hits.filter((h) => h.action.type === "tab").length;
-      counts[tab] = hits.filter((h) => ["settings", "preset", "watch", "gubba_mode", "export"].includes(h.action.type)).length;
+      counts[tab] = hits.filter((h) =>
+        ["settings", "preset", "watch", "gubba_mode", "export", "put_away"].includes(h.action.type),
+      ).length;
     }
     api.openPanel("basket");
     counts.basket = check("basket").filter((h) => h.action.type === "place").length;
